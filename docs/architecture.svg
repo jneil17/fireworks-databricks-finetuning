@@ -1,0 +1,234 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1010" viewBox="0 0 1400 1010" font-family="Inter, Arial, sans-serif">
+  <defs>
+    <marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#F98461"/></marker>
+    <marker id="a-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#280016"/></marker>
+    <marker id="a-orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#FF0073"/></marker>
+    <marker id="a-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9F5F7F"/></marker>
+    <style>
+      .t  { font-size: 13px; fill: #280016; }
+      .tb { font-size: 13px; fill: #280016; font-weight: 600; }
+      .s  { font-size: 11px; fill: #280016; }
+      .xs { font-size: 10.5px; fill: #706666; }
+      .m  { font-family: 'DM Mono', Consolas, monospace; font-size: 9.5px; fill: #280016; }
+      .eb { font-family: 'DM Mono', Consolas, monospace; font-size: 11px; letter-spacing: 0.08em; fill: #706666; }
+      .h  { font-family: 'DM Mono', Consolas, monospace; font-size: 12px; letter-spacing: 0.08em; fill: #280016; }
+      .box { fill: #ffffff; stroke: #E2DDD8; stroke-width: 1; }
+      .chip { fill: #ffffff; stroke: #BDB6AF; stroke-width: 1; }
+      .blue { stroke: #F98461; stroke-width: 2.2; fill: none; }
+      .gray { stroke: #280016; stroke-width: 1.3; fill: none; stroke-dasharray: 5 4; }
+      .orange { stroke: #FF0073; stroke-width: 2.6; fill: none; }
+      .green { stroke: #9F5F7F; stroke-width: 2; fill: none; }
+    </style>
+  </defs>
+
+  <rect width="1400" height="1010" fill="#F9F7F5"/>
+  <text x="30" y="34" class="eb">ARCHITECTURE / FIREWORKS ON DATABRICKS UNITY CATALOG</text>
+  <text x="30" y="70" font-family="Georgia, serif" font-size="30" letter-spacing="-0.6" fill="#280016">Govern and serve your Fireworks fine-tunes with Unity Catalog</text>
+  <text x="30" y="96" font-size="13" fill="#706666">Your governed data stays in Unity Catalog. Your Databricks jobs drive Fireworks training and deployment. Your users call the model through Unity Gateway, and Unity Catalog records every step and call.</text>
+
+  <svg x="1175" y="22" width="195" height="24" viewBox="0 0 1800 222"><path fill="#280016" d="M1336.04,75.51c-38.77,0-73.75,29-73.76,72.81,0,44.44,33.41,73.44,73.44,73.44,38.77,0,73.76-30.26,73.76-73.76,0-44.13-34.36-72.49-73.44-72.49ZM1335.72,208.53c-24.59,0-35.62-23.96-35.62-60.2s11.66-60.2,35.62-60.21c24.27,0,35.62,24.27,35.62,59.89s-11.35,60.52-35.62,60.52ZM1800,175.74c0,23.64-17.34,46.02-51.38,46.02-21.12,0-36.88-5.04-46.96-12.61l-.95-35.3h7.88c7.25,23.95,21.43,33.73,39.4,33.73,13.55,0,22.07-8.51,22.07-20.18,0-13.87-10.41-18.28-29.95-24.59-24.58-7.56-41.77-17.65-41.77-40.97,0-27.11,23.64-45.7,52.01-45.7,19.86,0,30.26,4.1,40.03,11.03l2.21,35.61h-8.82c-4.73-21.75-15.76-32.78-34.67-32.78-15.13,0-23.33,8.2-23.33,20.8s10.66,17.02,30.52,23.33c22.38,7.88,43.72,17.02,43.72,41.61ZM1030.01,138.52c5.04,0,7.87-4.09,7.87-10.71,0-29.61-17.64-52.21-54.49-52.21-38.43,0-68.35,34.02-68.35,74.65s26.19,71.51,70.6,71.51c31.5,0,47.25-18.9,50.4-34.96l-7.88-5.36c-7.24,6.93-15.75,12.6-30.87,12.6-28.67,0-50.75-17.72-50.75-53.94v-1.58h83.47ZM980.86,87.57c17.01,0,22.33,10.13,25.06,20.48,1.44,5.48,1.62,12.34,1.62,17.38h-60.39c3.15-23.94,15.12-37.86,33.7-37.86ZM1268.51,87.48c-9.13,1.57-17.95,10.08-32.12,46.92l-32.12,86.59h-10.08l-37.78-96.35c-1.58,3.78-3.46,7.87-5.04,11.97l-34.64,84.39h-10.71l-39.68-104.23c-7.87-20.47-13.85-27.08-24.88-28.97v-8.82c14.17.63,24.88.94,35.9.94,12.28,0,22.04-.31,36.52-.94v8.5c-11.02,1.57-17.32,5.98-17.32,12.91,0,3.46.95,9.76,2.83,15.74l22.36,62.98,19.21-45.97c3.46-8.5,6.3-16.37,8.82-24.88-5.98-14.17-10.71-19.52-20.47-21.41v-7.87c13.86.63,23.62.94,34.64.94,11.97,0,21.1-.31,35.27-.94v7.87c-11.65,1.89-17.63,5.98-17.63,14.17,0,4.72,1.57,11.65,4.09,18.26l21.73,59.2,16.69-45.97c4.41-11.34,7.56-23.62,7.56-31.49,0-9.13-6.3-11.97-17-13.85v-8.19c10.39.63,17.32.63,26.45.63,8.19,0,15.43,0,27.39-.63v8.5ZM566.69,8.52h150.84v50.79h-8.07l-.04-.22c-2.52-13.05-8.86-22.39-18.33-28.48-9.48-6.09-20.07-7.08-35.21-7.08h-29.54v75.55h38.51c8.28,0,15.89-5.53,17.71-12.94h8.13v41.61h-4.39s-3.74,0-3.74,0c-1.95-7.59-8.12-13.03-18.19-13.03h-38.04v69.35c0,8.84,1.35,14.35,5.33,18.06,4,3.73,8.6,5.7,19.51,7.28l.22.03v9.35h-.28c-17.38-.64-26.96-.96-41.49-.96-13.59,0-25.79.32-42.86.95h-.28s0-9.34,0-9.34l.23-.03c9.64-1.42,16.08-3.15,19.92-6.77,3.83-3.6,5.33-9.11,5.33-18.26V42.61c0-9.31-1.5-14.82-5.33-18.38-3.84-3.57-10.08-5.22-19.73-6.65l-.23-.04v-9.03ZM913.95,93.35c0,6.62-4.41,12.93-10.72,19.23l-6.62,6.3c-3.78-7.25-10.4-11.98-19.23-11.98-2.25,0-4.56.33-6.82.96-10.31,2.88-13.67,14.63-13.67,25.33v54.72c0,15.13,2.34,19.86,23.14,22.38v8.51c-18.28-.63-26.93-.95-38.59-.95s-19.99.32-36.07.95v-8.51c17.02-2.52,19.36-6.94,19.36-20.8v-65.88c0-13.87-5.04-18.91-23.01-20.49v-6.62c17.65-6.3,38.14-15.14,55.79-23.02v1.58c-.31,11.66-.63,12.33-.63,23.68,0,2.79,4.27,3.62,5.56,1.15,1.17-2.25,2.46-4.43,3.9-6.54,6.93-10.72,16.7-17.65,28.68-17.65,14.18,0,18.91,9.14,18.91,17.65ZM795.8,210.14v8.6c-14.32-.64-24.83-.96-36.6-.96s-22.92.32-38.84.96v-8.6c17.51-2.55,21.97-7,21.97-21.01v-66.52c0-14.01-5.09-17.92-23.24-19.51v-6.68c17.83-6.37,37.88-14.77,56.02-22.73-.32,12.05-.31,21.26-.31,31.42v84.03c0,14,4.46,18.14,21.01,21.01ZM1530.54,93.16c0,6.62-4.41,12.93-10.72,19.23l-6.62,6.3c-3.78-7.25-10.4-11.98-19.22-11.98-2.25,0-4.57.33-6.82.96-10.31,2.88-13.66,14.63-13.66,25.33v54.71c0,15.13,2.34,19.86,23.14,22.38v8.51c-18.28-.63-26.93-.95-38.59-.95s-19.99.32-36.07.95v-8.51c17.02-2.52,19.36-6.94,19.36-20.8v-65.88c0-13.87-5.04-18.92-23.01-20.49v-6.62c17.65-6.3,38.14-15.14,55.79-23.02v1.58c-.32,11.66-.63,12.33-.63,23.67,0,2.79,4.27,3.62,5.56,1.15,1.17-2.25,2.45-4.43,3.89-6.54,6.93-10.72,16.7-17.65,28.68-17.65,14.18,0,18.91,9.14,18.91,17.65ZM1598.83,210.1v8.51c-14.5-.63-21.88-.95-33.55-.95s-19.99.32-35.75.95v-8.51c16.39-2.52,19.04-6.94,19.04-20.8V47.52c0-13.55-4.42-18.91-22.38-20.49v-6.3c17.97-6.93,36.25-13.55,54.22-20.49v189.06c0,14.18,1.71,18.28,18.42,20.8ZM1654.47,79.61c11.66,0,23.64-.31,34.99-.63v7.57c-11.34,3.47-24.66,6.12-64.93,41.92-4.77,4.25-5.4,11.48-1.44,16.49l30.17,38.04c16.08,17.02,27.11,25.22,35.62,28.05v7.57h-44.45l-41.7-51.68c-12.94-17.82-15.1-20.69,3.27-36.59l6.54-5.66c15.76-13.24,20.49-20.8,20.49-27.11,0-5.67-5.04-8.51-15.44-11.03v-7.57c12.29.31,24.27.63,36.88.63ZM758.96,40.62c-6.27,0-12.18.23-17.41.65V7.42c5.22.41,11.14.65,17.41.65s12.19-.24,17.41-.65v33.84c-5.22-.41-11.14-.65-17.41-.65ZM313.06,8.52l-55.51,134.21c-17.12,41.4-45.15,41.4-62.27,0L139.77,8.52h45.91c3.98,14.93,40.74,134.75,40.74,134.75,0,0,36.32-118.18,40.74-134.75h45.91ZM169.04,160.31c31.71,31.65,20.99,57.55-23.8,57.54H0s17.55-42.43,17.55-42.43c17,2.25,140.09,13.87,140.09,13.87,0,0-96.67-79.77-108.94-89.15l17.55-42.42,102.8,102.6ZM435.28,175.42l17.55,42.42h-145.24c-44.8.01-55.51-25.89-23.8-57.53l102.8-102.6,17.55,42.42c-12.27,9.39-108.94,89.15-108.94,89.15,0,0,123.09-11.62,140.09-13.87Z"/></svg>
+  <g transform="translate(0,40)">
+  <!-- zones -->
+  <rect x="30" y="80" width="860" height="855" rx="14" fill="#F4F0EC" stroke="#E2DDD8" stroke-width="1"/>
+  <text x="48" y="103" class="h">DATABRICKS WORKSPACE / UNITY CATALOG &lt;CATALOG&gt;.&lt;SCHEMA&gt;</text>
+  <rect x="910" y="80" width="460" height="855" rx="14" fill="#EFE8E5" stroke="#E2DDD8" stroke-width="1"/>
+  <text x="928" y="103" class="h">FIREWORKS / YOUR ACCOUNT</text>
+
+  <!-- Row A: governed data -->
+  <rect x="60" y="120" width="230" height="100" rx="10" class="box"/>
+  <text x="74" y="143" class="tb" font-family="'DM Mono', Consolas, monospace">sft_governed (source)</text>
+  <text x="74" y="163" class="s">row filter: split = 'train'</text>
+  <text x="74" y="180" class="s">column mask: email</text>
+  <text x="74" y="200" class="xs">applies to whoever reads it, jobs included</text>
+
+  <rect x="330" y="120" width="230" height="100" rx="10" class="box"/>
+  <text x="344" y="143" class="tb" font-family="'DM Mono', Consolas, monospace">ft_snapshot_&lt;run&gt;</text>
+  <text x="344" y="163" class="s">id, prompt, response only</text>
+  <text x="344" y="180" class="s">pinned Delta version + sha256</text>
+  <text x="344" y="200" class="xs">email never selected</text>
+  <path d="M290,170 L328,170" class="blue" marker-end="url(#a-blue)"/>
+
+  <rect x="600" y="120" width="260" height="100" rx="10" class="box"/>
+  <text x="614" y="143" class="tb" font-family="'DM Mono', Consolas, monospace">Secret scope: fireworks</text>
+  <text x="614" y="163" class="s">api_key (Fireworks account key)</text>
+  <text x="614" y="180" class="s">read by train, serve, teardown</text>
+  <text x="614" y="200" class="xs">never printed or written to disk</text>
+
+  <!-- Row B: jobs -->
+  <rect x="50" y="260" width="820" height="170" rx="10" fill="#F9F7F5" stroke="#E2DDD8"/>
+  <text x="856" y="284" class="h" text-anchor="end">SERVERLESS JOBS / DATABRICKS ASSET BUNDLE</text>
+
+  <g>
+    <rect x="65"  y="300" width="100" height="80" rx="10" class="chip"/>
+    <text x="75"  y="322" class="tb">⓪ preflight</text><text x="75" y="342" class="xs" style="font-size:9px">egress to Fireworks,</text><text x="75" y="357" class="xs" style="font-size:9px">key valid, rows</text><text x="75" y="372" class="xs" style="font-size:9px">visible</text>
+    <rect x="178" y="300" width="100" height="80" rx="10" class="chip"/>
+    <text x="188" y="322" class="tb">① snapshot</text><text x="188" y="342" class="xs" style="font-size:9px">CTAS through UC,</text><text x="188" y="357" class="xs" style="font-size:9px">version check,</text><text x="188" y="372" class="xs" style="font-size:9px">sha256</text>
+    <rect x="291" y="300" width="100" height="80" rx="10" class="chip"/>
+    <text x="301" y="322" class="tb">② train</text><text x="301" y="342" class="xs" style="font-size:9px">verify sha256,</text><text x="301" y="357" class="xs" style="font-size:9px">LoRA SFT via</text><text x="301" y="372" class="xs" style="font-size:9px">Training API</text>
+    <rect x="404" y="300" width="100" height="80" rx="10" class="chip"/>
+    <text x="414" y="322" class="tb">③ lineage</text><text x="414" y="342" class="xs" style="font-size:9px">external metadata</text><text x="414" y="357" class="xs" style="font-size:9px">+ edges with run</text><text x="414" y="372" class="xs" style="font-size:9px">facts</text>
+    <rect x="517" y="300" width="100" height="80" rx="10" class="chip"/>
+    <text x="527" y="322" class="tb">④ serve</text><text x="527" y="342" class="xs" style="font-size:9px">match shapes, pick</text><text x="527" y="357" class="xs" style="font-size:9px">fewest GPUs, deploy</text><text x="527" y="372" class="xs" style="font-size:9px">(confirm flag)</text>
+    <rect x="630" y="300" width="100" height="80" rx="10" class="chip"/>
+    <text x="640" y="322" class="tb">⑤ repoint</text><text x="640" y="342" class="xs" style="font-size:9px">gateway_setup.sh:</text><text x="640" y="357" class="xs" style="font-size:9px">new target on the</text><text x="640" y="372" class="xs" style="font-size:9px">gateway services</text>
+    <rect x="743" y="300" width="112" height="80" rx="10" class="chip"/>
+    <text x="753" y="322" class="tb">⑥ teardown</text><text x="753" y="342" class="xs" style="font-size:9px">delete this run's</text><text x="753" y="357" class="xs" style="font-size:9px">deployments,</text><text x="753" y="372" class="xs" style="font-size:9px">on demand</text>
+  </g>
+  <path d="M167,340 L176,340" class="gray" marker-end="url(#a-gray)"/>
+  <path d="M280,340 L289,340" class="gray" marker-end="url(#a-gray)"/>
+  <path d="M393,340 L402,340" class="gray" marker-end="url(#a-gray)"/>
+  <path d="M506,340 L515,340" class="gray" marker-end="url(#a-gray)"/>
+  <path d="M619,340 L628,340" class="gray" marker-end="url(#a-gray)"/>
+  
+  <!-- data arrows between Row A and jobs -->
+  <path d="M228,300 C228,262 380,262 380,224" class="blue" marker-end="url(#a-blue)"/>
+  <text x="246" y="252" class="xs" fill="#BA5C4B">writes</text>
+  <path d="M470,224 C470,268 341,262 341,298" class="blue" marker-end="url(#a-blue)"/>
+  <text x="430" y="252" class="xs" fill="#BA5C4B">reads pinned version</text>
+
+  <!-- train -> Fireworks Training API -->
+  <path d="M341,380 L341,442 L893,442 L893,175 L936,175" class="gray" marker-end="url(#a-gray)"/>
+  <text x="700" y="437" class="xs" fill="#280016">② token batches, no dataset upload</text>
+
+  <!-- serve -> deployment -->
+  <path d="M567,380 L567,457 L903,457 L903,520 L936,520" class="gray" marker-end="url(#a-gray)"/>
+  <text x="578" y="469" class="xs" fill="#280016">create deployment</text>
+
+  <!-- Fireworks side -->
+  <rect x="940" y="120" width="410" height="110" rx="10" class="box"/>
+  <text x="954" y="143" class="tb">Training API (serverless)</text>
+  <text x="954" y="163" class="s">base model: muse-glimmer-30b, LoRA rank 16</text>
+  <text x="954" y="180" class="s">billed per training token</text>
+  <text x="954" y="197" class="s">rows exist only in flight; no stored dataset</text>
+  <text x="954" y="215" class="xs">session closed by ② after promotion</text>
+
+  <rect x="940" y="275" width="410" height="85" rx="10" class="box"/>
+  <text x="954" y="298" class="tb" font-family="'DM Mono', Consolas, monospace">LoRA model uc-loop-&lt;run&gt;</text>
+  <text x="954" y="318" class="m">accounts/&lt;account&gt;/models/uc-loop-&lt;run&gt;</text>
+  <text x="954" y="336" class="s">HF_PEFT_ADDON, READY</text>
+  <path d="M1145,230 L1145,273" class="blue" marker-end="url(#a-blue)"/>
+  <text x="1153" y="257" class="xs" fill="#BA5C4B">promote</text>
+
+  <rect x="940" y="490" width="410" height="150" rx="10" class="box"/>
+  <text x="954" y="513" class="tb">On-demand deployment (live merge)</text>
+  <text x="954" y="533" class="s">1x NVIDIA H200, BF16, $8.00 per hour while a replica runs</text>
+  <text x="954" y="551" class="s">min 0 / max 1 replicas, scales to zero after 10 idle min</text>
+  <text x="954" y="569" class="s">cold start about 3 to 4 min; $0 while at zero</text>
+  <text x="954" y="587" class="s">Fireworks deletes it after 7 days with no traffic</text>
+  <text x="954" y="611" class="xs">target: accounts/&lt;account&gt;/models/uc-loop-&lt;run&gt;#</text>
+  <text x="954" y="626" class="xs">accounts/&lt;account&gt;/deployments/&lt;id&gt;</text>
+  <path d="M1145,360 L1145,488" class="blue" marker-end="url(#a-blue)"/>
+  <text x="1153" y="428" class="xs" fill="#BA5C4B">adapter merged into the base at deploy time</text>
+
+  <rect x="940" y="665" width="410" height="50" rx="10" class="box"/>
+  <text x="954" y="686" class="tb" font-family="'DM Mono', Consolas, monospace">api.fireworks.ai/inference/v1/chat/completions</text>
+  <text x="954" y="704" class="xs">the URL the gateway calls (base_url + endpoint_route)</text>
+
+  <rect x="940" y="740" width="410" height="180" rx="8" fill="#ffffff" stroke="#BDB6AF" stroke-dasharray="4 3"/>
+  <text x="954" y="763" class="tb">What leaves Databricks</text>
+  <text x="954" y="785" class="s">Training: tokenized rows, streamed during the run.</text>
+  <text x="954" y="803" class="s">Inference: each prompt and its answer.</text>
+  <text x="954" y="821" class="s">Never: the email column, a stored dataset copy,</text>
+  <text x="954" y="839" class="s">Databricks credentials, or the Fireworks key to callers.</text>
+  <text x="954" y="865" class="xs">The key lives in a Databricks secret scope and in the</text>
+  <text x="954" y="880" class="xs">provider service. Use a service-account key for</text>
+  <text x="954" y="895" class="xs">production.</text>
+
+  <!-- Row C: Unity Gateway -->
+  <rect x="50" y="480" width="820" height="160" rx="10" fill="#F9F7F5" stroke="#E2DDD8"/>
+  <text x="64" y="503" class="h">UNITY GATEWAY / BOTH SERVICES ARE UNITY CATALOG OBJECTS</text>
+
+  <rect x="65" y="515" width="220" height="115" rx="10" class="box"/>
+  <text x="79" y="537" class="tb">Callers</text>
+  <text x="79" y="556" class="s">Databricks identity (token)</text>
+  <text x="79" y="573" class="s">Playground, curl, OpenAI SDK</text>
+  <text x="79" y="595" class="m">/ai-gateway/openai/v1/...</text>
+  <text x="79" y="611" class="m">/ai-gateway/mlflow/v1/...</text>
+
+  <rect x="320" y="515" width="260" height="115" rx="10" fill="#FFC0E7" stroke="none"/>
+  <text x="334" y="537" class="tb">Model service</text>
+  <text x="334" y="556" class="m">&lt;catalog&gt;.&lt;schema&gt;.fireworks_ft_chat</text>
+  <text x="334" y="573" class="s">EXECUTE grants decide who can call</text>
+  <text x="334" y="590" class="s">rate limit 60 requests per minute</text>
+  <text x="334" y="607" class="s">inference table on, usage tracking on</text>
+  <text x="334" y="622" class="xs">guardrail policies (Beta): not set up yet</text>
+
+  <rect x="615" y="515" width="245" height="115" rx="10" class="box"/>
+  <text x="629" y="537" class="tb">Model provider service</text>
+  <text x="629" y="556" class="m">fireworks_ft_provider (CUSTOM)</text>
+  <text x="629" y="573" class="s">holds the Fireworks key</text>
+  <text x="629" y="590" class="s">one allowed target</text>
+  <text x="629" y="607" class="m">endpoint_route: chat/completions</text>
+  <text x="629" y="622" class="xs">without it: 404 "Path not found"</text>
+
+  <path d="M285,572 L318,572" class="orange" marker-end="url(#a-orange)"/>
+  <path d="M580,572 L613,572" class="orange" marker-end="url(#a-orange)"/>
+  <path d="M860,600 L936,600" class="orange" marker-end="url(#a-orange)"/>
+  <text x="866" y="592" class="xs" fill="#BE0057">request</text>
+
+  <!-- repoint -> gateway -->
+  <path d="M690,380 L690,513" class="gray" marker-end="url(#a-gray)"/>
+  <text x="696" y="492" class="xs" fill="#280016">⑤ sets target</text>
+
+  <!-- Row D: observability -->
+  <rect x="50" y="665" width="820" height="262" rx="10" fill="#F9F7F5" stroke="#E2DDD8"/>
+  <text x="856" y="688" class="h" text-anchor="end">WHAT UNITY CATALOG RECORDS</text>
+
+  <rect x="65" y="700" width="150" height="128" rx="10" class="box"/>
+  <text x="75" y="720" class="tb">Inference table</text>
+  <text x="75" y="737" class="m">fireworks_ft_chat_payload</text>
+  <text x="75" y="756" class="xs">every call: requester,</text>
+  <text x="75" y="771" class="xs">status, latency,</text>
+  <text x="75" y="786" class="xs">request, response</text>
+  <text x="75" y="808" class="xs">lands within seconds</text>
+
+  <rect x="227" y="700" width="150" height="128" rx="10" class="box"/>
+  <text x="237" y="720" class="tb">Gateway usage</text>
+  <text x="237" y="737" class="m">system.ai_gateway.usage</text>
+  <text x="237" y="756" class="xs">tokens and calls across</text>
+  <text x="237" y="771" class="xs">all gateway services</text>
+  <text x="237" y="808" class="xs">delayed by hours</text>
+
+  <rect x="389" y="700" width="150" height="128" rx="10" class="box"/>
+  <text x="399" y="720" class="tb">ft_runs</text>
+  <text x="399" y="737" class="xs">pipeline audit log</text>
+  <text x="399" y="756" class="xs">one row per step: sha256,</text>
+  <text x="399" y="771" class="xs">versions, model, shape,</text>
+  <text x="399" y="786" class="xs">deployment, edge ids</text>
+  <text x="399" y="808" class="xs">written by ⓪ to ⑥</text>
+
+  <rect x="551" y="700" width="150" height="128" rx="10" class="box"/>
+  <text x="561" y="720" class="tb">Lineage</text>
+  <text x="561" y="737" class="xs">sft_governed → snapshot</text>
+  <text x="561" y="756" class="xs">→ fireworks_model_&lt;run&gt;</text>
+  <text x="561" y="771" class="xs">(external metadata,</text>
+  <text x="561" y="786" class="xs">OTHER / model)</text>
+  <text x="561" y="808" class="xs">written by ① and ③</text>
+
+  <rect x="713" y="700" width="150" height="128" rx="10" class="box"/>
+  <text x="723" y="720" class="tb">Audit log</text>
+  <text x="723" y="737" class="m">system.access.audit</text>
+  <text x="723" y="756" class="xs">creates, grants and</text>
+  <text x="723" y="771" class="xs">config changes on the</text>
+  <text x="723" y="786" class="xs">gateway services</text>
+
+  <path d="M450,630 C450,670 140,660 140,698" class="green" marker-end="url(#a-green)"/>
+  <text x="250" y="660" class="xs" fill="#7E4D6A">every call logged</text>
+  <path d="M470,630 C470,672 302,665 302,698" class="green" marker-end="url(#a-green)"/>
+
+  <!-- legend -->
+  <g transform="translate(65,845)">
+    <text x="0" y="0" class="tb">Legend</text>
+    <path d="M0,22 L40,22" class="blue" marker-end="url(#a-blue)"/><text x="50" y="26" class="s">data and model artifacts</text>
+    <path d="M200,22 L240,22" class="gray" marker-end="url(#a-gray)"/><text x="250" y="26" class="s">control and API calls from jobs</text>
+    <path d="M0,50 L40,50" class="orange" marker-end="url(#a-orange)"/><text x="50" y="54" class="s">inference request path</text>
+    <path d="M200,50 L240,50" class="green" marker-end="url(#a-green)"/><text x="250" y="54" class="s">governance records</text>
+    <text x="470" y="26" class="s">⓪ to ⑥ order of a run</text>
+    <text x="470" y="54" class="s">&lt;run&gt; = Databricks job run id</text>
+    <text x="0" y="74" class="xs">Every step appends a row to ft_runs. ① to ③ run as one job; ④ serve and ⑥ teardown are separate jobs with a cost gate (confirm flag).</text>
+  </g>
+  </g>
+  <line x1="30" y1="988" x2="1370" y2="988" stroke="#E2DDD8" stroke-width="1"/>
+  <text x="30" y="1002" class="eb" font-size="9.5">SOURCES: FIREWORKS.AI/PRICING (H200 $8.00/HR), DOCS.FIREWORKS.AI (SCALE TO ZERO, 7-DAY DELETION), NOV 24, 2026. REST TESTED IN THIS WORKSPACE.</text>
+  <text x="1370" y="1002" class="eb" font-size="9.5" text-anchor="end">NOVEMBER 2026</text>
+</svg>

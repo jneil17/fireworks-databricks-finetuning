@@ -1,0 +1,24 @@
+# Secrets
+.env
+*.key
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+
+# Editors and OS
+.DS_Store
+.vscode/
+.idea/
+
+# Google Drive shortcuts that appear when the folder syncs to Drive
+*.gslides
+*.gdoc
+*.gsheet
+
+# Databricks bundle state and run outputs
+.databricks/
+runs/
+*.jsonl
