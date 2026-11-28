@@ -14,7 +14,7 @@ never answered is deleted even with --keep).
 import argparse, os, sys, time
 # Serverless runs the file via exec() in IPython, so __file__ is unset: use argv[0] and the cwd.
 sys.path[:0] = [os.path.dirname(os.path.abspath(globals().get("__file__") or sys.argv[0] or ".")), os.getcwd()]
-from fwdbx import fw, last_step, log_step, require_account
+from fwdbx import fw, last_step, log_step, q, require_account, spark
 
 FW_ACCOUNT = require_account()
 
@@ -26,6 +26,7 @@ ap.add_argument("--mode", choices=["auto", "live-merge", "addon"], default="auto
 ap.add_argument("--shape-contains", default="")
 ap.add_argument("--max-minutes", type=int, default=30)
 ap.add_argument("--keep", action="store_true")
+ap.add_argument("--min-replicas", type=int, default=0, help="1 keeps a replica warm (billed all the time)")
 a = ap.parse_args()
 
 model = last_step(a.run_tag, "train_done")["model"]
@@ -62,8 +63,9 @@ if not a.confirm:
     print(f"plan: mode={mode} shape={shape}. Nothing created. Rerun with --confirm to deploy (GPU billed while up).")
 else:
     spec = {"baseModel": model} if mode == "live-merge" else {"baseModel": base, "enableAddons": True}
-    dep = fw("POST", f"{acct}/deployments", {**spec, "deploymentShape": shape, "minReplicaCount": 0,
-             "maxReplicaCount": 1, "displayName": f"uc-loop-{a.run_tag}", "autoscalingPolicy": {"scaleToZeroWindow": "600s"}})
+    dep = fw("POST", f"{acct}/deployments", {**spec, "deploymentShape": shape,
+             "minReplicaCount": a.min_replicas, "maxReplicaCount": max(1, a.min_replicas),
+             "displayName": f"uc-loop-{a.run_tag}", "autoscalingPolicy": {"scaleToZeroWindow": "600s"}})
     name = dep["name"]
     t0 = time.time()
     ok = False
@@ -87,10 +89,14 @@ else:
                     break
                 time.sleep(15)
         answers = {}
-        for q in ["What is 42 - 20?", "What is 7 * 8?", "What is 93 + 4?"]:
-            out = fw("POST", "/inference/v1/chat/completions", {"model": f"{model}#{name}", "max_tokens": 40,
-                     "temperature": 0, "messages": [{"role": "user", "content": q}]}, timeout=120)
-            answers[q] = out["choices"][0]["message"]["content"]
+        # Smoke test with three prompts from the training snapshot: checks the deployment answers in your domain.
+        # It is not an evaluation (these rows were trained on); see the README for evaluating properly.
+        snap = last_step(a.run_tag, "snapshot")
+        prompts = [r["prompt"] for r in spark().sql(f"SELECT prompt FROM {q(snap['snapshot'])} ORDER BY id LIMIT 3").collect()]
+        for prompt in prompts:
+            out = fw("POST", "/inference/v1/chat/completions", {"model": f"{model}#{name}", "max_tokens": 200,
+                     "temperature": 0, "messages": [{"role": "user", "content": prompt}]}, timeout=120)
+            answers[prompt[:200]] = out["choices"][0]["message"]["content"]
         log_step(a.run_tag, "serve", {"deployment": name, "mode": mode, "shape": shape, "target": f"{model}#{name}",
                                       "ready_seconds": int(time.time() - t0), "answers": answers})
         ok = True

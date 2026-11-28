@@ -49,10 +49,10 @@
   <path d="M290,170 L328,170" class="blue" marker-end="url(#a-blue)"/>
 
   <rect x="600" y="120" width="260" height="100" rx="10" class="box"/>
-  <text x="614" y="143" class="tb" font-family="'DM Mono', Consolas, monospace">Secret scope: fireworks</text>
-  <text x="614" y="163" class="s">api_key (Fireworks account key)</text>
-  <text x="614" y="180" class="s">read by train, serve, teardown</text>
-  <text x="614" y="200" class="xs">never printed or written to disk</text>
+  <text x="614" y="143" class="tb" font-family="'DM Mono', Consolas, monospace">UC secret: fireworks_api_key</text>
+  <text x="614" y="163" class="s">Fireworks API key, in the schema</text>
+  <text x="614" y="180" class="s">read by the jobs; referenced by the gateway</text>
+  <text x="614" y="200" class="xs">never printed or copied</text>
 
   <!-- Row B: jobs -->
   <rect x="50" y="260" width="820" height="170" rx="10" fill="#F9F7F5" stroke="#E2DDD8"/>

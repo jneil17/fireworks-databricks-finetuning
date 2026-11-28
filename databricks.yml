@@ -28,21 +28,32 @@ variables:
     default: sft_governed
   fw_account:
     description: Fireworks account id, the <id> in accounts/<id>/models/... (https://app.fireworks.ai/settings)
-  fw_secret_scope:
-    description: Databricks secret scope holding the Fireworks API key
-    default: fireworks
-  fw_secret_key:
-    description: Key inside the secret scope
-    default: api_key
+  fw_secret_name:
+    description: Unity Catalog secret in the schema holding the Fireworks API key (create it with scripts/store_fireworks_key.sh)
+    default: fireworks_api_key
   base_model:
     description: Fireworks base model to fine-tune
     default: accounts/fireworks/models/muse-glimmer-30b
   tokenizer:
-    description: Hugging Face tokenizer repo for the base model
+    description: Hugging Face tokenizer repo for the base model. Set "" to use the cookbook's default for base_model
     default: meta-models/Muse-Glimmer-30B
   renderer:
-    description: Training cookbook chat renderer for the base model
+    description: Training cookbook chat renderer for the base model. Set "" to infer it from the tokenizer
     default: muse_glimmer
+  epochs:
+    default: "3"
+  lora_rank:
+    default: "16"
+  learning_rate:
+    default: "1e-4"
+  batch_size:
+    default: "16"
+  max_seq_len:
+    description: Rows longer than this many tokens are dropped by the trainer (the train step stops if more than 20% would be)
+    default: "4096"
+  train_timeout_seconds:
+    description: Stop the train task after this long. 180 demo rows took about 47 minutes on Muse Glimmer 30B
+    default: "7200"
 
 targets:
   dev:
@@ -54,10 +65,15 @@ resources:
     setup:
       name: "fw-loop: setup source table"
       max_concurrent_runs: 1
+      queue:
+        enabled: false
+      performance_target: STANDARD
+      tags:
+        project: fireworks-finetuning-loop
       environments:
         - environment_key: base
           spec:
-            client: "4"
+            environment_version: "4"
       tasks:
         - task_key: setup
           environment_key: base
@@ -70,10 +86,15 @@ resources:
     preflight:
       name: "fw-loop: preflight"
       max_concurrent_runs: 1
+      queue:
+        enabled: false
+      performance_target: STANDARD
+      tags:
+        project: fireworks-finetuning-loop
       environments:
         - environment_key: base
           spec:
-            client: "4"
+            environment_version: "4"
       tasks:
         - task_key: preflight
           environment_key: base
@@ -82,21 +103,28 @@ resources:
           spark_python_task:
             python_file: src/step0_preflight.py
             parameters: [--schema, "${var.catalog}.${var.schema}", --source, "${var.source_table}",
-                         --fw-account, "${var.fw_account}", --secret-scope, "${var.fw_secret_scope}",
-                         --secret-key, "${var.fw_secret_key}", --base-model, "${var.base_model}"]
+                         --fw-account, "${var.fw_account}", --secret, "${var.catalog}.${var.schema}.${var.fw_secret_name}", --base-model, "${var.base_model}"]
 
     train:
       name: "fw-loop: snapshot -> train -> lineage"
+      health:
+        rules:
+          - metric: RUN_DURATION_SECONDS
+            op: GREATER_THAN
+            value: 5400
       max_concurrent_runs: 1
+      queue:
+        enabled: false
+      performance_target: STANDARD
       tags:
         project: fireworks-finetuning-loop
       environments:
         - environment_key: base
           spec:
-            client: "4"
+            environment_version: "4"
         - environment_key: train
           spec:
-            client: "4"
+            environment_version: "4"
             dependencies:
               # Fireworks training cookbook, pinned to the commit this loop was tested with.
               - "fireworks-training-cookbook @ git+https://github.com/fw-ai-external/cookbook.git@4b34e6a0e6a99395800e6085400fadf112de8fe8#subdirectory=training"
@@ -113,13 +141,15 @@ resources:
             - task_key: snapshot
           environment_key: train
           max_retries: 0
-          timeout_seconds: 7200
+          timeout_seconds: ${var.train_timeout_seconds}
           spark_python_task:
             python_file: src/step2_train.py
             parameters: ["{{job.run_id}}", --schema, "${var.catalog}.${var.schema}", --source, "${var.source_table}",
-                         --fw-account, "${var.fw_account}", --secret-scope, "${var.fw_secret_scope}",
-                         --secret-key, "${var.fw_secret_key}", --base-model, "${var.base_model}",
-                         --tokenizer, "${var.tokenizer}", --renderer, "${var.renderer}"]
+                         --fw-account, "${var.fw_account}", --secret, "${var.catalog}.${var.schema}.${var.fw_secret_name}", --base-model, "${var.base_model}",
+                         --tokenizer, "${var.tokenizer}", --renderer, "${var.renderer}",
+                         --epochs, "${var.epochs}", --lora-rank, "${var.lora_rank}",
+                         --learning-rate, "${var.learning_rate}", --batch-size, "${var.batch_size}",
+                         --max-seq-len, "${var.max_seq_len}"]
         - task_key: lineage
           depends_on:
             - task_key: train
@@ -129,16 +159,20 @@ resources:
           spark_python_task:
             python_file: src/step3_lineage.py
             parameters: ["{{job.run_id}}", --schema, "${var.catalog}.${var.schema}", --source, "${var.source_table}",
-                         --fw-account, "${var.fw_account}", --secret-scope, "${var.fw_secret_scope}",
-                         --secret-key, "${var.fw_secret_key}"]
+                         --fw-account, "${var.fw_account}", --secret, "${var.catalog}.${var.schema}.${var.fw_secret_name}"]
 
     serve:
       name: "fw-loop: serve"
       max_concurrent_runs: 1
+      queue:
+        enabled: false
+      performance_target: STANDARD
+      tags:
+        project: fireworks-finetuning-loop
       environments:
         - environment_key: base
           spec:
-            client: "4"
+            environment_version: "4"
       parameters:
         - name: run_tag
           default: ""
@@ -148,6 +182,8 @@ resources:
           default: --plan-only
         - name: keep
           default: --plan-only
+        - name: min_replicas
+          default: "0"
       tasks:
         - task_key: serve
           environment_key: base
@@ -156,17 +192,21 @@ resources:
           spark_python_task:
             python_file: src/step4_serve.py
             parameters: ["{{job.parameters.run_tag}}", "{{job.parameters.confirm}}", "{{job.parameters.keep}}",
-                         --max-minutes, "30", --schema, "${var.catalog}.${var.schema}",
-                         --fw-account, "${var.fw_account}", --secret-scope, "${var.fw_secret_scope}",
-                         --secret-key, "${var.fw_secret_key}"]
+                         --max-minutes, "30", --min-replicas, "{{job.parameters.min_replicas}}", --schema, "${var.catalog}.${var.schema}",
+                         --fw-account, "${var.fw_account}", --secret, "${var.catalog}.${var.schema}.${var.fw_secret_name}"]
 
     teardown:
       name: "fw-loop: teardown"
       max_concurrent_runs: 1
+      queue:
+        enabled: false
+      performance_target: STANDARD
+      tags:
+        project: fireworks-finetuning-loop
       environments:
         - environment_key: base
           spec:
-            client: "4"
+            environment_version: "4"
       parameters:
         - name: run_tag
           default: ""
@@ -178,5 +218,4 @@ resources:
           spark_python_task:
             python_file: src/step5_teardown.py
             parameters: ["{{job.parameters.run_tag}}", --schema, "${var.catalog}.${var.schema}",
-                         --fw-account, "${var.fw_account}", --secret-scope, "${var.fw_secret_scope}",
-                         --secret-key, "${var.fw_secret_key}"]
+                         --fw-account, "${var.fw_account}", --secret, "${var.catalog}.${var.schema}.${var.fw_secret_name}"]

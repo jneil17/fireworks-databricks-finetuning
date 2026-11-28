@@ -1,9 +1,8 @@
 """Shared helpers for the scripts in this folder: workspace host, token, one gateway call.
 
-Auth, in order:
-  1. DATABRICKS_HOST and DATABRICKS_TOKEN, if both are set (a personal access token works).
-  2. The Databricks CLI: profile from DATABRICKS_CONFIG_PROFILE, else DEFAULT. Needs an OAuth
-     login (`databricks auth login`), since `databricks auth token` only returns OAuth tokens.
+Auth: the Databricks CLI's OAuth login (`databricks auth login --profile <name>`), with the profile from
+DATABRICKS_CONFIG_PROFILE. Tokens are fetched fresh and never printed. If both DATABRICKS_HOST and
+DATABRICKS_TOKEN are set (for example a service principal's OAuth token in CI), those are used instead.
 
 Callers only ever hold a Databricks token. The Fireworks key stays inside the provider service.
 """

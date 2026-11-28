@@ -11,6 +11,7 @@ Cost: serverless training bills per training token; the 180-row demo table is ab
 3 epochs. Pricing: https://fireworks.ai/pricing. Docs: https://docs.fireworks.ai/fine-tuning/training-api/serverless
 
     python step2_train.py <run_tag> --schema <catalog.schema> --fw-account <id> [--epochs 3] [--lora-rank 16]
+        [--learning-rate 1e-4] [--max-seq-len 4096] [--max-drop-fraction 0.2]
 """
 import argparse, json, logging, os, sys, tempfile
 # Serverless runs the file via exec() in IPython, so __file__ is unset: use argv[0] and the cwd.
@@ -28,10 +29,13 @@ def main():
     ap.add_argument("--epochs", type=int, default=3)
     ap.add_argument("--batch-size", type=int, default=16)
     ap.add_argument("--lora-rank", type=int, default=16)
-    ap.add_argument("--max-seq-len", type=int, default=512)
+    ap.add_argument("--learning-rate", type=float, default=1e-4)
+    ap.add_argument("--max-seq-len", type=int, default=4096, help="rows longer than this (in tokens) are dropped")
+    ap.add_argument("--max-drop-fraction", type=float, default=0.2,
+                    help="refuse to train if more than this share of rows is longer than --max-seq-len")
     ap.add_argument("--base-model", default=None, help="defaults to --base-model / FT_BASE_MODEL in fwdbx.py")
-    ap.add_argument("--tokenizer", default=None, help="Hugging Face repo; defaults to the cookbook's lookup")
-    ap.add_argument("--renderer", default=None, help="cookbook chat renderer name, e.g. muse_glimmer")
+    ap.add_argument("--tokenizer", default="", help="Hugging Face repo; empty = the cookbook's default for the base model")
+    ap.add_argument("--renderer", default="", help="cookbook chat renderer, e.g. muse_glimmer; empty = inferred")
     a = ap.parse_args()
 
     base_model = a.base_model or BASE_MODEL
@@ -40,8 +44,18 @@ def main():
     os.environ["FIREWORKS_API_KEY"] = fireworks_key()  # the recipe reads it from the environment
 
     import training.recipes.sft_loop as sft_loop
-    from training.model_defaults import resolve_tokenizer_model
+    from training.model_defaults import TOKENIZER_MODELS, resolve_tokenizer_model
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+
+    # A tokenizer or renderer left over from another base model trains on the wrong chat template: refuse.
+    known = TOKENIZER_MODELS.get(base_model)
+    if a.tokenizer and known and a.tokenizer != known:
+        raise SystemExit(f"tokenizer {a.tokenizer!r} does not match {base_model} (expected {known!r}). "
+                         "Set the bundle variables tokenizer and renderer to \"\" to use the defaults for this model.")
+    tokenizer = resolve_tokenizer_model(base_model, a.tokenizer)
+    if a.renderer == "muse_glimmer" and "Muse-Glimmer" not in tokenizer:
+        raise SystemExit(f"renderer muse_glimmer is for Muse Glimmer, not {base_model}. "
+                         "Set the bundle variable renderer to \"\" (inferred) or to this model's renderer.")
 
     from datetime import datetime, timezone
     started = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
@@ -55,14 +69,37 @@ def main():
             raise SystemExit("snapshot hash changed since step 1; refusing to train")
         with open(path, "wb") as f:
             f.write(blob)
+
+        # The recipe silently drops rows longer than max_seq_len. Estimate lengths first and stop if too many
+        # would go (the chat template adds a few tokens per row, so this undercounts slightly).
+        too_long, longest, tok = None, None, None
+        try:
+            from transformers import AutoTokenizer
+            tok = AutoTokenizer.from_pretrained(tokenizer)
+        except Exception as e:  # the check is a convenience; never block training on it
+            print(f"skipping the row-length check (could not load tokenizer {tokenizer}: {str(e)[:200]})", flush=True)
+        if tok is not None:
+            lengths = [len(tok.encode(r["prompt"] or "")) + len(tok.encode(r["response"] or "")) + 16 for r in rows]
+            too_long, longest = sum(n > a.max_seq_len for n in lengths), max(lengths, default=0)
+            print(f"token lengths (estimate): max {longest}, {too_long} of {len(rows)} rows over max_seq_len "
+                  f"{a.max_seq_len}", flush=True)
+            if rows and too_long / len(rows) > a.max_drop_fraction:
+                raise SystemExit(f"{too_long} of {len(rows)} rows are longer than max_seq_len {a.max_seq_len} tokens "
+                                 f"(longest about {longest}) and would be dropped. Raise the bundle variable "
+                                 "max_seq_len, or shorten the rows.")
+
         log_step(a.run_tag, "train_start", {"snapshot": snap["snapshot"], "sha256": snap["sha256"],
-                                             "base_model": base_model, "output_model": output_model,
-                                             "epochs": a.epochs, "batch_size": a.batch_size, "lora_rank": a.lora_rank})
+                                             "base_model": base_model, "tokenizer": tokenizer,
+                                             "renderer": a.renderer or "inferred", "output_model": output_model,
+                                             "epochs": a.epochs, "batch_size": a.batch_size, "lora_rank": a.lora_rank,
+                                             "learning_rate": a.learning_rate, "max_seq_len": a.max_seq_len,
+                                             "rows": len(rows), "rows_over_max_seq_len": too_long,
+                                             "longest_tokens": longest})
         extra = {"renderer_name": a.renderer} if a.renderer else {}
         sft_loop.main(sft_loop.Config(
             serverless=True, log_path=os.path.join(tmp, "runs"), base_model=base_model,
-            tokenizer_model=a.tokenizer or resolve_tokenizer_model(base_model), dataset=path,
-            output_model_id=output_model, epochs=a.epochs, learning_rate=1e-4, warmup_steps=5,
+            tokenizer_model=tokenizer, dataset=path,
+            output_model_id=output_model, epochs=a.epochs, learning_rate=a.learning_rate, warmup_steps=5,
             lora_rank=a.lora_rank, lora_alpha=32, weight_decay=0.01, batch_size=a.batch_size,
             max_seq_len=a.max_seq_len, **extra))
 

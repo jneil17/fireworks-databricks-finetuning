@@ -30,16 +30,37 @@ Every step appends a row to `ft_runs` (run tag, step, timestamp, details), so on
 
 The [detailed architecture diagram](docs/architecture.png) shows every table, job, secret and API call.
 
+## Terms
+
+- **LoRA SFT:** supervised fine-tuning that trains a small adapter on top of the base model instead of all its
+  weights. Cheaper and faster; the result is served on top of the base model.
+- **Tokenizer, renderer:** how a chat is turned into tokens for a given model. Each base model has its own; the
+  train step checks they match.
+- **Deployment shape:** a Fireworks hardware configuration (GPU type and count) for serving a model.
+- **Live merge vs addon:** two ways to serve a LoRA; merged into its own deployment, or loaded onto a shared base
+  model deployment. The serve job tries live merge first.
+- **External metadata:** a Unity Catalog entry for something outside Databricks (here, the Fireworks model), so
+  lineage can point at it.
+- **Provider service, model service:** the two Unity Gateway objects; the provider holds the Fireworks endpoint
+  and key reference, the model service is what callers address, with the rate limit, inference table and access
+  check. The [serving repo](https://github.com/jneil17/fireworks-databricks-serving) explains them in more depth.
+
 ## Prerequisites
 
-- A Databricks workspace with Unity Catalog, serverless jobs and Unity Gateway.
-- A catalog where you can create a schema (or an existing schema you own). The gateway step also needs
-  permission to create model services in that schema.
-- A recent [Databricks CLI](https://docs.databricks.com/dev-tools/cli/install.html), logged in with
-  `databricks auth login`. Tested with v1.27.0.
-- A [Fireworks account](https://app.fireworks.ai), its account id (the `<id>` in `accounts/<id>/models/...`)
-  and an [API key](https://app.fireworks.ai/settings/users/api-keys). Serverless jobs call `api.fireworks.ai`,
-  so the workspace needs outbound internet access to it.
+- **Databricks:** a workspace with Unity Catalog and serverless jobs. For serving through the gateway, a region
+  where [Unity Gateway](https://docs.databricks.com/aws/en/ai-gateway/) is available.
+- **Privileges:** `USE CATALOG` plus `CREATE SCHEMA` on a catalog (or a schema you own); `SELECT` on your source
+  table; `CREATE TABLE` in the schema (snapshots and the `ft_runs` log); `CREATE FUNCTION` for the demo table
+  only; `CREATE EXTERNAL METADATA` on the metastore for lineage (optional, see Troubleshooting in AGENTS.md);
+  `CREATE SECRET` in the schema for the key; `CREATE SERVICE` in the schema for the gateway step.
+- **Network:** serverless compute needs outbound access to `api.fireworks.ai`, and to `github.com` and
+  `pypi.org` to install the training cookbook.
+- **CLI:** a recent [Databricks CLI](https://docs.databricks.com/dev-tools/cli/install.html) with the `bundle`
+  and `secrets-uc` commands, logged in with OAuth (`databricks auth login --host <workspace-url> --profile <name>`).
+  Tested with v1.27.0. Python 3.9 or newer locally for `scripts/`.
+- **Fireworks:** an [account](https://app.fireworks.ai) and an
+  [API key](https://app.fireworks.ai/settings/users/api-keys). Your account id is shown in the console
+  settings and in every model path, `accounts/<account-id>/models/...`.
 
 ## Quick start
 
@@ -47,32 +68,101 @@ The [detailed architecture diagram](docs/architecture.png) shows every table, jo
 git clone https://github.com/jneil17/fireworks-databricks-finetuning.git
 cd fireworks-databricks-finetuning
 
-# 1. Store the Fireworks key as a Databricks secret (the jobs read it from there; it is never printed)
-databricks secrets create-scope fireworks
-databricks secrets put-secret fireworks api_key            # paste the key at the prompt
+export DATABRICKS_CONFIG_PROFILE=<profile>                 # the CLI profile for your workspace (OAuth login)
+
+# 1. A schema for the loop, and the Fireworks key as a Unity Catalog secret in it
+databricks schemas create fireworks_ft <catalog>            # skip if it exists
+bash scripts/store_fireworks_key.sh <catalog>.fireworks_ft  # prompts for the key (hidden); jobs read it at run time
 
 # 2. Deploy the jobs (uploads src/ and creates five serverless jobs)
+databricks bundle validate --strict --var="catalog=<catalog>" --var="fw_account=<fireworks-account-id>"
 databricks bundle deploy --var="catalog=<catalog>" --var="fw_account=<fireworks-account-id>"
 
 # 3. Run
-databricks bundle run setup        # optional: demo table <catalog>.fireworks_ft.sft_governed
+databricks bundle run setup        # optional: demo table <catalog>.<schema>.sft_governed
 databricks bundle run preflight    # free check
 databricks bundle run train        # snapshot -> train -> lineage, about 50 minutes with the default model
 ```
 
 Set the variables once instead of on every command with `export BUNDLE_VAR_catalog=<catalog>
-BUNDLE_VAR_fw_account=<id>` (or fill in `.env` from `.env.example`). Variables and defaults are in [`databricks.yml`](databricks.yml): `schema`
-(`fireworks_ft`), `source_table` (`sft_governed`), `base_model` (Muse Glimmer 30B), `fw_secret_scope`,
-`fw_secret_key`.
+BUNDLE_VAR_fw_account=<id>`, or fill in `.env` from `.env.example` and load it with
+`set -a; source .env; set +a` (the CLI doesn't read `.env` itself). All variables and defaults are in
+[`databricks.yml`](databricks.yml).
 
 See what happened:
 
 ```sql
-SELECT * FROM <catalog>.fireworks_ft.ft_runs ORDER BY at DESC;
+SELECT * FROM <catalog>.<schema>.ft_runs ORDER BY at DESC;
 ```
 
-Bring your own data by pointing `source_table` at any table in the schema with `id` (int), `prompt` and
-`response` (string) columns, and skip `setup`.
+## Bring your own data
+
+Skip `setup` and point `source_table` at your table:
+
+```bash
+databricks bundle deploy --var="catalog=<catalog>" --var="fw_account=<id>" --var="source_table=<catalog>.<schema>.<table>"
+databricks bundle run preflight
+```
+
+What the table needs:
+
+- A **Delta table**, not a view (step 1 pins the data by its version history). It can live in any catalog and
+  schema; give the full `catalog.schema.table`.
+- Columns **`id`** (int or bigint, unique), **`prompt`** and **`response`** (string, not null). Each row becomes one
+  training example: a user message (`prompt`) and the assistant reply to learn (`response`). Multi-turn chats and
+  system prompts aren't supported by this loop.
+- Rows up to `max_seq_len` tokens (default 4096). Longer rows are dropped by the trainer; the train step stops if
+  more than 20% would be.
+
+If your columns are named differently, or you need to filter, copy them into a new table in a schema you control
+(the copy keeps whatever your row filters let you see, so keep that schema restricted):
+
+```sql
+CREATE TABLE <catalog>.<schema>.sft_source AS
+SELECT row_number() OVER (ORDER BY created_at) AS id, question AS prompt, answer AS response
+FROM <your_table>
+WHERE question IS NOT NULL AND answer IS NOT NULL;
+```
+
+`preflight` checks all of this (table type, columns, types, nulls, duplicate ids) and prints a rough token count,
+so run it before `train`.
+
+### Size, time and cost
+
+Training cost is about `rows x tokens per row x epochs x price per 1M tokens`. Muse Glimmer 30B was $5.86 per 1M
+training tokens in November 2026, so the 180-row demo (about 18,000 tokens for 3 epochs) cost about $0.11; see
+[current prices](https://docs.fireworks.ai/fine-tuning/training-api/serverless). The demo's train task took about
+47 minutes on Muse Glimmer 30B and 8 minutes on Qwen 3.6 35B A3B. For large tables, raise
+`train_timeout_seconds` (default 7200). Steps 1 and 2 collect the rows on the job's driver, so this loop suits
+tables up to roughly hundreds of thousands of rows; beyond that, sample or split.
+
+## Choosing a base model
+
+The default is Muse Glimmer 30B (`accounts/fireworks/models/muse-glimmer-30b`), the model the full loop was
+tested with, including serving. To use another model, pick one that supports
+[serverless training](https://docs.fireworks.ai/fine-tuning/training-api/serverless), and set `tokenizer` and
+`renderer` to `""` so they match it:
+
+```bash
+databricks bundle deploy --var="catalog=<catalog>" --var="fw_account=<id>" \
+  --var="base_model=accounts/fireworks/models/qwen3p6-35b-a3b" --var="tokenizer=" --var="renderer="
+```
+
+The tokenizer then comes from the cookbook's table for that model, and the chat template (renderer) is inferred
+from it. The train step refuses to run if the tokenizer or renderer belongs to a different model.
+
+## Training settings
+
+Change these with `--var` on `bundle deploy` (defaults in brackets): `epochs` [3], `lora_rank` [16],
+`learning_rate` [1e-4], `batch_size` [16], `max_seq_len` [4096], `train_timeout_seconds` [7200]. Each run
+records its settings in the `train_start` row of `ft_runs`.
+
+## Checking the result
+
+The `serve` job sends three prompts from your data to the deployed model and logs the answers, a smoke test, not
+an evaluation (those rows were trained on). To evaluate properly, hold out rows from training and compare base and
+fine-tuned answers on them; the [Fireworks training cookbook](https://github.com/fw-ai-external/cookbook) has
+evaluation options for the SFT recipe used here (`evaluation_dataset`, generation evals).
 
 ## Serve it
 
@@ -93,7 +183,7 @@ databricks bundle run serve --params run_tag=<run_id>,confirm=--confirm,keep=--k
 Then put it behind Unity Gateway, using the `target` from the serve job's output:
 
 ```bash
-export UC_SCHEMA=<catalog>.fireworks_ft      # the script reads the Fireworks key from the fireworks/api_key secret
+export UC_SCHEMA=<catalog>.<schema>        # the provider references the same fireworks_api_key secret
 bash scripts/gateway_setup.sh "accounts/<id>/models/uc-loop-<run_id>#accounts/<id>/deployments/<deployment>"
 python3 scripts/query_gateway.py "What is 6 * 7?"
 ```
@@ -106,7 +196,7 @@ model service's rate limit and inference table. The Fireworks key stays inside t
 ```python
 from openai import OpenAI
 client = OpenAI(base_url="https://<workspace-host>/ai-gateway/openai/v1", api_key="<databricks-token>")
-client.chat.completions.create(model="<catalog>.fireworks_ft.fireworks_ft_chat",
+client.chat.completions.create(model="<catalog>.<schema>.fireworks_ft_chat",
                                messages=[{"role": "user", "content": "What is 6 * 7?"}])
 ```
 
@@ -116,14 +206,34 @@ Each of these deletes something; run only what you want gone.
 
 ```bash
 databricks bundle run teardown --params run_tag=<run_id>     # Fireworks deployments recorded for the run
-databricks ai-gateway delete-model-service model-services/<catalog>.fireworks_ft.fireworks_ft_chat
-databricks ai-gateway delete-model-provider-service model-provider-services/<catalog>.fireworks_ft.fireworks_ft_provider
-databricks bundle destroy                                    # the five jobs and the uploaded code
+databricks ai-gateway delete-model-service model-services/<catalog>.<schema>.fireworks_ft_chat
+databricks ai-gateway delete-model-provider-service model-provider-services/<catalog>.<schema>.fireworks_ft_provider
+databricks bundle destroy --var="catalog=<catalog>" --var="fw_account=<id>"   # the five jobs and the uploaded code
 ```
 
 These stay until you remove them: the fine-tuned model in your Fireworks account (Custom Models), the snapshot
 tables `ft_snapshot_<run>`, `ft_runs`, the inference table `fireworks_ft_chat_payload`, the external metadata
-object `fireworks_model_<model>` (deleting it also deletes its lineage edges), and the `fireworks` secret scope.
+object `fireworks_model_<model>` (deleting it also deletes its lineage edges), and the Unity Catalog secret
+`<catalog>.<schema>.fireworks_api_key` (`databricks secrets-uc delete-secret ...`).
+
+## Running it in production
+
+The `dev` target deploys jobs that run as you. For anything shared, add a `prod` target that runs as a service
+principal, so jobs and gateway services don't depend on a person:
+
+```yaml
+targets:
+  prod:
+    mode: production
+    workspace: {profile: <prod-profile>}
+    run_as: {service_principal_name: <sp-application-id>}
+```
+
+The service principal needs `USE CATALOG` and `USE SCHEMA`, `SELECT` on the source, `CREATE TABLE` in the
+schema, and `READ SECRET` on the key's secret
+(`databricks grants update secret <catalog>.<schema>.fireworks_api_key --json '{"changes": [{"principal": "<sp>", "add": ["READ_SECRET"]}]}'`).
+This repo was tested with the `dev` target only; whether `READ SECRET` alone is enough for a job to read the value
+(the CLI help also mentions owner or `MANAGE`) is untested.
 
 ## What it costs
 
@@ -162,7 +272,7 @@ More, with numbers from the test runs: [docs/findings.md](docs/findings.md).
 | ![Lineage graph from the governed table to the Fireworks model](docs/screenshots/03_lineage_graph.jpg) | ![The fine-tuned LoRA in the Fireworks console](docs/screenshots/04_fireworks_lora_model.jpg) |
 | Lineage: `sft_governed` -> snapshot -> Fireworks model | The trained LoRA in Fireworks, created by the Databricks job |
 | ![Unity Gateway model service with inference table and rate limit](docs/screenshots/05_gateway_model_service.jpg) | ![Gateway metrics during a 20-minute load](docs/screenshots/06_gateway_metrics_load.jpg) |
-| The model service (named `uc_demo_arith` in our test) | Gateway metrics, 10 requests per minute |
+| The model service in Unity Gateway | Gateway metrics, 10 requests per minute |
 
 ## Layout
 

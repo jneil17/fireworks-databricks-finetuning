@@ -5,13 +5,14 @@ Settings come from job flags (set by databricks.yml) or environment variables:
     --schema         FT_SCHEMA          catalog.schema for the snapshot, the ft_runs log and the source table
     --source         FT_SOURCE          source table name or full name (default sft_governed in --schema)
     --fw-account     FW_ACCOUNT         Fireworks account id (the <id> in accounts/<id>/models/...)
-    --secret-scope   FW_SECRET_SCOPE    Databricks secret scope holding the Fireworks key (default fireworks)
-    --secret-key     FW_SECRET_KEY      key inside the scope (default api_key)
+    --secret         FW_SECRET          Unity Catalog secret holding the Fireworks key, catalog.schema.name
+                                        (default <schema>.fireworks_api_key; create it with scripts/store_fireworks_key.sh)
     --base-model     FT_BASE_MODEL      base model to fine-tune (default Muse Glimmer 30B)
 
 The flags are removed from sys.argv on import, so each step's own argparse never sees them.
-The Fireworks API key is read from the secret scope and never printed.
+The Fireworks API key is read from the Unity Catalog secret at run time and never printed or stored.
 """
+import functools
 import json
 import os
 import re
@@ -36,8 +37,7 @@ def _flag(name, env, default=""):
 CATALOG_SCHEMA = _flag("--schema", "FT_SCHEMA")
 _source = _flag("--source", "FT_SOURCE", "sft_governed")
 FW_ACCOUNT = _flag("--fw-account", "FW_ACCOUNT")
-FW_SECRET_SCOPE = _flag("--secret-scope", "FW_SECRET_SCOPE", "fireworks")
-FW_SECRET_KEY = _flag("--secret-key", "FW_SECRET_KEY", "api_key")
+_secret = _flag("--secret", "FW_SECRET")
 BASE_MODEL = _flag("--base-model", "FT_BASE_MODEL", "accounts/fireworks/models/muse-glimmer-30b")
 FW_API = "https://api.fireworks.ai"
 
@@ -59,11 +59,12 @@ def q(name):
 CATALOG_SCHEMA = _check(CATALOG_SCHEMA, 2, "--schema / FT_SCHEMA (catalog.schema)")
 SOURCE_TABLE = _check(_source if "." in _source else f"{CATALOG_SCHEMA}.{_source}", 3, "--source / FT_SOURCE")
 RUNS_TABLE = f"{CATALOG_SCHEMA}.ft_runs"
+FW_SECRET = _check(_secret or f"{CATALOG_SCHEMA}.fireworks_api_key", 3, "--secret / FW_SECRET")
 
 
 def require_account():
     if not FW_ACCOUNT:
-        raise SystemExit("set the Fireworks account id: --fw-account <id> or FW_ACCOUNT "
+        raise SystemExit("set the Fireworks account id: --fw-account ACCOUNT_ID or FW_ACCOUNT "
                          "(bundle variable fw_account; find it at https://app.fireworks.ai/settings)")
     return FW_ACCOUNT
 
@@ -73,9 +74,18 @@ def spark():
     return SparkSession.builder.getOrCreate()
 
 
+@functools.lru_cache(maxsize=1)
 def fireworks_key():
-    from databricks.sdk.runtime import dbutils
-    return dbutils.secrets.get(FW_SECRET_SCOPE, FW_SECRET_KEY).strip()  # pasted secrets often end in a newline
+    """Read the key from the Unity Catalog secret (needs READ SECRET on it). Cached for the run; never printed."""
+    from databricks.sdk import WorkspaceClient
+    from databricks.sdk.errors import NotFound, PermissionDenied
+    try:
+        r = WorkspaceClient().api_client.do("GET", f"/api/2.1/unity-catalog/secrets/{FW_SECRET}",
+                                            query={"include_value": "true"})
+    except (NotFound, PermissionDenied) as e:
+        raise SystemExit(f"can't read the Unity Catalog secret {FW_SECRET} ({type(e).__name__}). Create it with "
+                         "scripts/store_fireworks_key.sh, or grant READ SECRET on it to the job's run-as identity.")
+    return r["effective_value"].strip()
 
 
 def fw(method, path, body=None, timeout=60):

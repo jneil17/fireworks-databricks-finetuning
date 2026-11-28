@@ -36,6 +36,14 @@ live merge first, then addon serving on a base deployment, so a model that fails
   survives the session, so step 2 closes it (TESTED). The recipe doesn't return the session name, so step 2
   closes a session only when exactly one started during the run; otherwise it logs the candidates.
 
+## The Fireworks key
+
+- The key lives in one Unity Catalog secret. Serverless jobs read it at run time with
+  `GET /api/2.1/unity-catalog/secrets/<name>?include_value=true` (field `effective_value`), and the gateway provider
+  references it with `api_key.secret_reference = secrets/<catalog>.<schema>.<name>`, so neither copies it
+  (TESTED 2026-11-27: preflight read it from a serverless job; a provider built this way served requests).
+- Workspace secret scopes can't be referenced by a provider service; only Unity Catalog secrets (TESTED).
+
 ## Serving through Unity Gateway
 
 - Point the provider service's `base_url` at `https://api.fireworks.ai/inference/v1` and set
