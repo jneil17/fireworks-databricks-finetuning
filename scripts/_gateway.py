@@ -46,12 +46,24 @@ def service():
     return f"{schema}.{os.environ.get('SERVICE_NAME', 'fireworks_ft_chat')}"
 
 
-def chat(host, token, model, content, max_tokens=40, route="mlflow", timeout=180):
-    """One chat completion through the gateway. Returns (status, milliseconds, answer or error text)."""
+def request_tags(run_tag="", application="fireworks-ft-cli"):
+    """The Databricks-Ai-Gateway-Request-Tags value, with the same keys the app sends (app/backend/runs.py chat):
+    application, and run_tag when given, so the inference table attributes the call to a training run."""
+    if run_tag and not str(run_tag).isdigit():
+        sys.exit(f"--run-tag must be the numeric train job run id, got {run_tag!r}")
+    return json.dumps({"application": application, **({"run_tag": str(run_tag)} if run_tag else {})})
+
+
+def chat(host, token, model, content, max_tokens=40, route="mlflow", timeout=180, tags=None):
+    """One chat completion through the gateway. Returns (status, milliseconds, answer or error text).
+    tags: a request_tags() value, sent as Databricks-Ai-Gateway-Request-Tags."""
     body = {"model": model, "messages": [{"role": "user", "content": content}],
             "max_tokens": max_tokens, "temperature": 0}
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+    if tags:
+        headers["Databricks-Ai-Gateway-Request-Tags"] = tags
     req = urllib.request.Request(f"{host}/ai-gateway/{route}/v1/chat/completions", data=json.dumps(body).encode(),
-                                 headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+                                 headers=headers)
     t0 = time.time()
     try:
         d = json.loads(urllib.request.urlopen(req, timeout=timeout).read())

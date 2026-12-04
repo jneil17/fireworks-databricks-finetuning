@@ -11,7 +11,11 @@
 bundle:
   name: fireworks-finetuning-loop
 
-# Upload only what the jobs run.
+# The Databricks App (resources/app.yml) that runs the loop from a UI.
+include:
+  - resources/*.yml
+
+# Upload only what the jobs and the app run.
 sync:
   exclude:
     - docs/**
@@ -26,6 +30,17 @@ variables:
   source_table:
     description: Training source table in the schema (columns id, prompt, response). The setup job creates sft_governed
     default: sft_governed
+  id_col:
+    description: Source column used as the row id (unique int or bigint). Set "" to generate an id from the content
+    default: id
+  prompt_col:
+    description: Source column holding the user prompt (string)
+    default: prompt
+  response_col:
+    description: Source column holding the reply to learn (string)
+    default: response
+  warehouse_id:
+    description: SQL warehouse the app uses for table previews (databricks warehouses list)
   fw_account:
     description: Fireworks account id, the <id> in accounts/<id>/models/... (https://app.fireworks.ai/settings)
   fw_secret_name:
@@ -51,14 +66,55 @@ variables:
   max_seq_len:
     description: Rows longer than this many tokens are dropped by the trainer (the train step stops if more than 20% would be)
     default: "4096"
+  eval_fraction:
+    description: Held-out eval rows. auto = the recipe carves out up to 10% (max 20 rows); 0 = none; 0.1 = step 1 holds out 10% (stable by id)
+    default: auto
+  split_col:
+    description: Optional source column whose value 'eval' marks held-out rows (overrides eval_fraction)
+    default: ""
+  mlflow_experiment:
+    description: MLflow experiment for one run per training run
+    default: /Shared/fireworks-finetuning
+  uc_model_name:
+    description: Unity Catalog model (in the schema) that gets one version per training run
+    default: fireworks_ft_model
+  gateway_service:
+    description: Unity Gateway model service the UC model version calls (scripts/gateway_setup.sh creates it)
+    default: fireworks_ft_chat
   train_timeout_seconds:
     description: Stop the train task after this long. 180 demo rows took about 47 minutes on Muse Glimmer 30B
     default: "7200"
 
+  runner_sp:
+    description: Application ID of the service principal every job runs as in the prod target (README.md, "Running it in production")
+    default: ""
+
 targets:
+  # Try it out: jobs run as you.
   dev:
     mode: development
     default: true
+
+  # Production: every job runs as the runner service principal, so no person is tied to the jobs. Deploy as a CI
+  # service principal or an admin with the Service Principal User role on the runner. run_as is set per job, not
+  # for the target: with a deployer other than the run_as identity, a bundle-wide run_as allows only jobs and
+  # pipelines, and this bundle also holds the app. Grants: scripts/sp_grants.sh.
+  prod:
+    mode: production
+    # One copy, under the deployer's home (a CI service principal's, ideally), not /Workspace/Shared.
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+    resources:
+      jobs:
+        setup: {run_as: {service_principal_name: "${var.runner_sp}"}}
+        models: {run_as: {service_principal_name: "${var.runner_sp}"}}
+        preflight: {run_as: {service_principal_name: "${var.runner_sp}"}}
+        train: {run_as: {service_principal_name: "${var.runner_sp}"}}
+        register: {run_as: {service_principal_name: "${var.runner_sp}"}}
+        serve: {run_as: {service_principal_name: "${var.runner_sp}"}}
+        teardown: {run_as: {service_principal_name: "${var.runner_sp}"}}
+        gateway: {run_as: {service_principal_name: "${var.runner_sp}"}}
+        champion: {run_as: {service_principal_name: "${var.runner_sp}"}}
 
 resources:
   jobs:
@@ -78,14 +134,52 @@ resources:
         - task_key: setup
           environment_key: base
           max_retries: 0
+          # Serverless retries failed tasks on its own unless auto-optimization is off (max_retries: 0 alone
+          # isn't stored), so a failed train would bill again.
+          disable_auto_optimization: true
           timeout_seconds: 900
           spark_python_task:
             python_file: src/setup_source_table.py
-            parameters: [--schema, "${var.catalog}.${var.schema}", --source, "${var.source_table}"]
+            parameters: [--schema, "${var.catalog}.${var.schema}", --job-run, "{{job.run_id}}", --task, setup, --source, "${var.source_table}"]
+
+    models:
+      name: "fw-loop: look up base models"
+      max_concurrent_runs: 1
+      # The app passes the ids from its model catalog (app/backend/models.py). Free: read-only Fireworks GETs.
+      parameters:
+        - {name: models, default: "muse-glimmer-30b"}
+      queue:
+        enabled: false
+      performance_target: STANDARD
+      tags:
+        project: fireworks-finetuning-loop
+      environments:
+        - environment_key: base
+          spec:
+            environment_version: "4"
+      tasks:
+        - task_key: lookup
+          environment_key: base
+          max_retries: 0
+          disable_auto_optimization: true
+          timeout_seconds: 600
+          spark_python_task:
+            python_file: src/models_lookup.py
+            parameters: [--schema, "${var.catalog}.${var.schema}", --job-run, "{{job.run_id}}", --task, lookup, --models, "{{job.parameters.models}}",
+                         --fw-account, "${var.fw_account}", --secret, "${var.catalog}.${var.schema}.${var.fw_secret_name}"]
 
     preflight:
       name: "fw-loop: preflight"
-      max_concurrent_runs: 1
+      # Read-only and free: several users (or tables) may check at once. The app joins a running preflight with the
+      # same parameters instead of starting a second one.
+      max_concurrent_runs: 5
+      # Run-time parameters (the app passes them per run); the bundle variables are the defaults.
+      parameters:
+        - {name: source_table, default: "${var.source_table}"}
+        - {name: id_col, default: "${var.id_col}"}
+        - {name: prompt_col, default: "${var.prompt_col}"}
+        - {name: response_col, default: "${var.response_col}"}
+        - {name: base_model, default: "${var.base_model}"}
       queue:
         enabled: false
       performance_target: STANDARD
@@ -99,14 +193,40 @@ resources:
         - task_key: preflight
           environment_key: base
           max_retries: 0
+          disable_auto_optimization: true
           timeout_seconds: 600
           spark_python_task:
             python_file: src/step0_preflight.py
-            parameters: [--schema, "${var.catalog}.${var.schema}", --source, "${var.source_table}",
-                         --fw-account, "${var.fw_account}", --secret, "${var.catalog}.${var.schema}.${var.fw_secret_name}", --base-model, "${var.base_model}"]
+            parameters: [--schema, "${var.catalog}.${var.schema}", --job-run, "{{job.run_id}}", --task, preflight, --source, "{{job.parameters.source_table}}",
+                         --id-col, "{{job.parameters.id_col}}", --prompt-col, "{{job.parameters.prompt_col}}", --response-col, "{{job.parameters.response_col}}",
+                         --fw-account, "${var.fw_account}", --secret, "${var.catalog}.${var.schema}.${var.fw_secret_name}", --base-model, "{{job.parameters.base_model}}"]
 
     train:
       name: "fw-loop: snapshot -> train -> lineage"
+      # Run-time parameters (the app passes them per run); the bundle variables are the defaults.
+      parameters:
+        - {name: source_table, default: "${var.source_table}"}
+        - {name: id_col, default: "${var.id_col}"}
+        - {name: prompt_col, default: "${var.prompt_col}"}
+        - {name: response_col, default: "${var.response_col}"}
+        - {name: base_model, default: "${var.base_model}"}
+        - {name: tokenizer, default: "${var.tokenizer}"}
+        - {name: renderer, default: "${var.renderer}"}
+        - {name: epochs, default: "${var.epochs}"}
+        - {name: lora_rank, default: "${var.lora_rank}"}
+        - {name: learning_rate, default: "${var.learning_rate}"}
+        - {name: batch_size, default: "${var.batch_size}"}
+        - {name: max_seq_len, default: "${var.max_seq_len}"}
+        - {name: eval_fraction, default: "${var.eval_fraction}"}
+        - {name: split_col, default: "${var.split_col}"}
+        # "false" skips the free MLflow + UC model task (scripts/test_models.py --skip-register)
+        - {name: register, default: "true"}
+        # "true" drops ft_snapshot_<run> after lineage and register; ft_runs keeps its sha256 and version
+        - {name: drop_snapshot, default: "false"}
+        - {name: requested_by, default: ""}
+        # Row-set check: what the requesting user sees (the app computes both as the user); "" skips the check
+        - {name: expected_rows, default: ""}
+        - {name: expected_fingerprint, default: ""}
       health:
         rules:
           - metric: RUN_DURATION_SECONDS
@@ -122,43 +242,135 @@ resources:
         - environment_key: base
           spec:
             environment_version: "4"
+        - environment_key: mlflow
+          spec:
+            environment_version: "4"
+            dependencies:
+              # MLflow and what it adds to environment 4, pinned (requirements/mlflow.txt)
+              - "-r ${workspace.file_path}/requirements/mlflow.txt"
         - environment_key: train
           spec:
             environment_version: "4"
             dependencies:
-              # Fireworks training cookbook, pinned to the commit this loop was tested with.
-              - "fireworks-training-cookbook @ git+https://github.com/fw-ai-external/cookbook.git@4b34e6a0e6a99395800e6085400fadf112de8fe8#subdirectory=training"
+              # Fireworks training cookbook at the commit this loop was tested with (4b34e6a), plus every package it
+              # adds to environment 4, pinned (requirements/train.txt). Installed from PyPI and GitHub at run time.
+              - "-r ${workspace.file_path}/requirements/train.txt"
       tasks:
         - task_key: snapshot
           environment_key: base
           max_retries: 0
+          disable_auto_optimization: true
           timeout_seconds: 900
           spark_python_task:
             python_file: src/step1_snapshot.py
-            parameters: ["{{job.run_id}}", --schema, "${var.catalog}.${var.schema}", --source, "${var.source_table}"]
+            parameters: ["{{job.run_id}}", --schema, "${var.catalog}.${var.schema}", --job-run, "{{job.run_id}}", --task, snapshot, --source, "{{job.parameters.source_table}}",
+                         --requested-by, "{{job.parameters.requested_by}}",
+                         --expected-rows, "{{job.parameters.expected_rows}}", --expected-fingerprint, "{{job.parameters.expected_fingerprint}}",
+                         --eval-fraction, "{{job.parameters.eval_fraction}}", --split-col, "{{job.parameters.split_col}}",
+                         --id-col, "{{job.parameters.id_col}}", --prompt-col, "{{job.parameters.prompt_col}}", --response-col, "{{job.parameters.response_col}}"]
         - task_key: train
           depends_on:
             - task_key: snapshot
           environment_key: train
           max_retries: 0
+          disable_auto_optimization: true
           timeout_seconds: ${var.train_timeout_seconds}
           spark_python_task:
             python_file: src/step2_train.py
-            parameters: ["{{job.run_id}}", --schema, "${var.catalog}.${var.schema}", --source, "${var.source_table}",
-                         --fw-account, "${var.fw_account}", --secret, "${var.catalog}.${var.schema}.${var.fw_secret_name}", --base-model, "${var.base_model}",
-                         --tokenizer, "${var.tokenizer}", --renderer, "${var.renderer}",
-                         --epochs, "${var.epochs}", --lora-rank, "${var.lora_rank}",
-                         --learning-rate, "${var.learning_rate}", --batch-size, "${var.batch_size}",
-                         --max-seq-len, "${var.max_seq_len}"]
+            parameters: ["{{job.run_id}}", --schema, "${var.catalog}.${var.schema}", --job-run, "{{job.run_id}}", --task, train,
+                         --fw-account, "${var.fw_account}", --secret, "${var.catalog}.${var.schema}.${var.fw_secret_name}", --base-model, "{{job.parameters.base_model}}",
+                         --tokenizer, "{{job.parameters.tokenizer}}", --renderer, "{{job.parameters.renderer}}",
+                         --epochs, "{{job.parameters.epochs}}", --lora-rank, "{{job.parameters.lora_rank}}",
+                         --learning-rate, "{{job.parameters.learning_rate}}", --batch-size, "{{job.parameters.batch_size}}",
+                         --max-seq-len, "{{job.parameters.max_seq_len}}",
+                         --eval-fraction, "{{job.parameters.eval_fraction}}", --split-col, "{{job.parameters.split_col}}"]
         - task_key: lineage
           depends_on:
             - task_key: train
           environment_key: base
           max_retries: 0
+          disable_auto_optimization: true
           timeout_seconds: 600
           spark_python_task:
             python_file: src/step3_lineage.py
-            parameters: ["{{job.run_id}}", --schema, "${var.catalog}.${var.schema}", --source, "${var.source_table}",
+            parameters: ["{{job.run_id}}", --schema, "${var.catalog}.${var.schema}", --job-run, "{{job.run_id}}", --task, lineage,
+                         --fw-account, "${var.fw_account}", --secret, "${var.catalog}.${var.schema}.${var.fw_secret_name}"]
+        - task_key: should_register
+          depends_on:
+            - task_key: train
+          condition_task:
+            op: EQUAL_TO
+            left: "{{job.parameters.register}}"
+            right: "true"
+        - task_key: register
+          depends_on:
+            - task_key: should_register
+              outcome: "true"
+          environment_key: mlflow
+          max_retries: 0
+          disable_auto_optimization: true
+          timeout_seconds: 900
+          spark_python_task:
+            python_file: src/step6_register.py
+            parameters: ["{{job.run_id}}", --schema, "${var.catalog}.${var.schema}", --job-run, "{{job.run_id}}", --task, register, --experiment, "${var.mlflow_experiment}",
+                         --uc-model, "${var.uc_model_name}", --service, "${var.gateway_service}",
+                         --fw-account, "${var.fw_account}", --secret, "${var.catalog}.${var.schema}.${var.fw_secret_name}"]
+
+        - task_key: should_drop_snapshot
+          depends_on:
+            - task_key: lineage
+            - task_key: register
+          # NONE_FAILED: still runs when register was skipped (register=false)
+          run_if: NONE_FAILED
+          condition_task:
+            op: EQUAL_TO
+            left: "{{job.parameters.drop_snapshot}}"
+            right: "true"
+        - task_key: drop_snapshot
+          depends_on:
+            - task_key: should_drop_snapshot
+              outcome: "true"
+          environment_key: base
+          max_retries: 0
+          disable_auto_optimization: true
+          timeout_seconds: 600
+          spark_python_task:
+            python_file: src/step7_drop_snapshot.py
+            parameters: ["{{job.run_id}}", --schema, "${var.catalog}.${var.schema}", --job-run, "{{job.run_id}}", --task, drop_snapshot]
+
+    register:
+      name: "fw-loop: MLflow + UC model (rerun or backfill a run)"
+      max_concurrent_runs: 1
+      # Free. from_log=--from-log rebuilds curves and checkpoints of a run trained before they were recorded.
+      parameters:
+        - {name: run_tag, default: ""}
+        - {name: from_log, default: --no-op}
+        # new_version=--new-version registers a fresh version for a run that has one; reason goes on the old ones.
+        - {name: new_version, default: --no-op}
+        - {name: reason, default: ""}
+      queue:
+        enabled: false
+      performance_target: STANDARD
+      tags:
+        project: fireworks-finetuning-loop
+      environments:
+        - environment_key: mlflow
+          spec:
+            environment_version: "4"
+            dependencies:
+              # MLflow and what it adds to environment 4, pinned (requirements/mlflow.txt)
+              - "-r ${workspace.file_path}/requirements/mlflow.txt"
+      tasks:
+        - task_key: register
+          environment_key: mlflow
+          max_retries: 0
+          disable_auto_optimization: true
+          timeout_seconds: 900
+          spark_python_task:
+            python_file: src/step6_register.py
+            parameters: ["{{job.parameters.run_tag}}", "{{job.parameters.from_log}}", "{{job.parameters.new_version}}",
+                         --reason, "{{job.parameters.reason}}", --schema, "${var.catalog}.${var.schema}", --job-run, "{{job.run_id}}", --task, register,
+                         --experiment, "${var.mlflow_experiment}", --uc-model, "${var.uc_model_name}", --service, "${var.gateway_service}",
                          --fw-account, "${var.fw_account}", --secret, "${var.catalog}.${var.schema}.${var.fw_secret_name}"]
 
     serve:
@@ -181,18 +393,22 @@ resources:
         - name: confirm
           default: --plan-only
         - name: keep
-          default: --plan-only
+          default: --no-keep
         - name: min_replicas
           default: "0"
+        - name: requested_by
+          default: ""
       tasks:
         - task_key: serve
           environment_key: base
           max_retries: 0
+          disable_auto_optimization: true
           timeout_seconds: 3600
           spark_python_task:
             python_file: src/step4_serve.py
             parameters: ["{{job.parameters.run_tag}}", "{{job.parameters.confirm}}", "{{job.parameters.keep}}",
-                         --max-minutes, "30", --min-replicas, "{{job.parameters.min_replicas}}", --schema, "${var.catalog}.${var.schema}",
+                         --max-minutes, "30", --min-replicas, "{{job.parameters.min_replicas}}",
+                         --requested-by, "{{job.parameters.requested_by}}", --schema, "${var.catalog}.${var.schema}", --job-run, "{{job.run_id}}", --task, serve,
                          --fw-account, "${var.fw_account}", --secret, "${var.catalog}.${var.schema}.${var.fw_secret_name}"]
 
     teardown:
@@ -210,12 +426,80 @@ resources:
       parameters:
         - name: run_tag
           default: ""
+        # list_only=--list-only deletes nothing: prints what the run left behind (snapshot, deployments, UC versions, MLflow run)
+        - name: list_only
+          default: --no-op
       tasks:
         - task_key: teardown
           environment_key: base
           max_retries: 2
+          disable_auto_optimization: true
           timeout_seconds: 600
           spark_python_task:
             python_file: src/step5_teardown.py
-            parameters: ["{{job.parameters.run_tag}}", --schema, "${var.catalog}.${var.schema}",
+            parameters: ["{{job.parameters.run_tag}}", "{{job.parameters.list_only}}", --schema, "${var.catalog}.${var.schema}", --job-run, "{{job.run_id}}", --task, teardown,
                          --fw-account, "${var.fw_account}", --secret, "${var.catalog}.${var.schema}.${var.fw_secret_name}"]
+
+    # Unity Gateway: point the provider and model service (fireworks_ft_chat) at a run's kept deployment.
+    # Free, but it lets anyone with EXECUTE on the model service spend the Fireworks key: confirm=--confirm to apply.
+    # Runs as the job identity, so the app's service principal gets no gateway rights.
+    gateway:
+      name: "fw-loop: connect Unity Gateway"
+      max_concurrent_runs: 1
+      queue:
+        enabled: false
+      performance_target: STANDARD
+      tags:
+        project: fireworks-finetuning-loop
+      environments:
+        - environment_key: base
+          spec:
+            environment_version: "4"
+      parameters:
+        - name: run_tag
+          default: ""
+        - name: confirm
+          default: --plan-only
+        - name: requested_by
+          default: ""
+      tasks:
+        - task_key: gateway
+          environment_key: base
+          max_retries: 0
+          disable_auto_optimization: true
+          timeout_seconds: 600
+          spark_python_task:
+            python_file: src/gateway_connect.py
+            parameters: ["{{job.parameters.run_tag}}", "{{job.parameters.confirm}}", --schema, "${var.catalog}.${var.schema}", --job-run, "{{job.run_id}}", --task, gateway,
+                         --requested-by, "{{job.parameters.requested_by}}",
+                         --fw-account, "${var.fw_account}", --secret, "${var.catalog}.${var.schema}.${var.fw_secret_name}"]
+
+    # Manual champion: move the UC model's `champion` alias to one version of a run (the app's Governance tab). Free.
+    champion:
+      name: "fw-loop: make champion"
+      max_concurrent_runs: 1
+      queue:
+        enabled: false
+      performance_target: STANDARD
+      tags:
+        project: fireworks-finetuning-loop
+      parameters:
+        - {name: run_tag, default: ""}
+        - {name: version, default: ""}
+        - {name: requested_by, default: ""}
+      environments:
+        - environment_key: mlflow
+          spec:
+            environment_version: "4"
+            dependencies:
+              - "-r ${workspace.file_path}/requirements/mlflow.txt"
+      tasks:
+        - task_key: champion
+          environment_key: mlflow
+          max_retries: 0
+          disable_auto_optimization: true
+          timeout_seconds: 600
+          spark_python_task:
+            python_file: src/set_champion.py
+            parameters: ["{{job.parameters.run_tag}}", --version, "{{job.parameters.version}}", --schema, "${var.catalog}.${var.schema}", --job-run, "{{job.run_id}}", --task, champion,
+                         --requested-by, "{{job.parameters.requested_by}}", --uc-model, "${var.uc_model_name}"]

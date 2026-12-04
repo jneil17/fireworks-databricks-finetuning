@@ -22,3 +22,7 @@ __pycache__/
 .databricks/
 runs/
 *.jsonl
+
+# Local-only scan patterns (never commit them)
+.scan-private
+.claude/worktrees/

@@ -1,0 +1,5 @@
+# Unit tests: pytest -q (no network, no Databricks workspace).
+pytest==9.2.0
+# app/backend tests import FastAPI and the Databricks SDK (same versions as app/requirements.txt).
+fastapi==0.165.0
+databricks-sdk==0.171.0

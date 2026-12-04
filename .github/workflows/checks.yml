@@ -1,0 +1,74 @@
+# Checks for every push and pull request: the same "Checks after editing" as AGENTS.md, the unit tests and a leak
+# scan. Nothing here talks to Fireworks, and nothing deploys.
+name: checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile
+        run: python -m py_compile src/*.py scripts/*.py app/backend/*.py
+      - name: Shell syntax
+        run: for f in scripts/*.sh; do bash -n "$f"; done
+      - name: Unit tests (no network, no Databricks)
+        run: |
+          pip install -r requirements-dev.txt
+          pytest -q
+
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Build the app
+        working-directory: app
+        run: npm ci && npm run build
+
+  leak-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # In the staging repo the export script exists and scans the public allowlist; otherwise scan the checkout.
+      - name: Scan for run ids, hosts, personal paths, emails and keys
+        run: |
+          if [ -f scripts/export_public.sh ]; then
+            bash scripts/export_public.sh "$RUNNER_TEMP/public-export"
+          else
+            bash scripts/scan_public.sh .
+          fi
+
+  bundle:
+    runs-on: ubuntu-latest
+    # `bundle validate` needs a workspace to authenticate against. It runs only when the repo has the secrets
+    # DATABRICKS_HOST, DATABRICKS_CLIENT_ID and DATABRICKS_CLIENT_SECRET (a service principal's OAuth secret; it
+    # needs no grants: validate reads the current user and nothing else). Forks and repos without them skip it.
+    env:
+      DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
+      DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.DATABRICKS_HOST != ''
+      - uses: databricks/setup-cli@main
+        if: env.DATABRICKS_HOST != ''
+      - name: Validate the bundle
+        if: env.DATABRICKS_HOST != ''
+        run: databricks bundle validate --strict --var="catalog=main" --var="fw_account=example" --var="warehouse_id=example"
+      - name: Skipped
+        if: env.DATABRICKS_HOST == ''
+        run: echo "bundle validate skipped; set the DATABRICKS_HOST, DATABRICKS_CLIENT_ID and DATABRICKS_CLIENT_SECRET secrets to run it"

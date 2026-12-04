@@ -1,0 +1,24 @@
+# Databricks Apps runtime config. DATABRICKS_APP_PORT is substituted in `command` at runtime.
+# Platform build order (package.json is at this root): npm install -> pip install -r requirements.txt
+# -> npm run build (writes ./static) -> command.
+command: ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "$DATABRICKS_APP_PORT"]
+
+# Used only when the app is deployed without the bundle. With `databricks bundle run fireworks_ft_app`, the
+# bundle's config (resources/app.yml) replaces this env entirely.
+# valueFrom names an app resource declared in resources/app.yml and resolves to its id.
+# FT_SCHEMA and FW_ACCOUNT come from bundle variables, so they are set in resources/app.yml `config.env`
+# (applied when the app is started with `databricks bundle run fireworks_ft_app`). If they are missing, the
+# backend reads them from the preflight job's parameters.
+env:
+  - name: MODELS_JOB_ID
+    valueFrom: models-job
+  - name: PREFLIGHT_JOB_ID
+    valueFrom: preflight-job
+  - name: TRAIN_JOB_ID
+    valueFrom: train-job
+  - name: SERVE_JOB_ID
+    valueFrom: serve-job
+  - name: TEARDOWN_JOB_ID
+    valueFrom: teardown-job
+  - name: WAREHOUSE_ID
+    valueFrom: sql-warehouse

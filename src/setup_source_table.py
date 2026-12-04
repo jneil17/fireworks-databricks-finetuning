@@ -18,8 +18,9 @@ import os, random, sys
 # Serverless runs the file via exec() in IPython, so __file__ is unset: use argv[0] and the cwd.
 # IPython also treats SystemExit, even SystemExit(0), as a failed task: success paths must not exit early.
 sys.path[:0] = [os.path.dirname(os.path.abspath(globals().get("__file__") or sys.argv[0] or ".")), os.getcwd()]
-from fwdbx import CATALOG_SCHEMA, SOURCE_TABLE, q, spark  # noqa: E402
+from fwdbx import CATALOG_SCHEMA, SOURCE_TABLE, progress, q, spark  # noqa: E402
 
+progress("started", f"creating {SOURCE_TABLE} if missing")
 s = spark()
 s.sql(f"CREATE SCHEMA IF NOT EXISTS {q(CATALOG_SCHEMA)}")
 if s.catalog.tableExists(SOURCE_TABLE):

@@ -1,0 +1,4 @@
+# Versions tested locally with this scaffold.
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
+databricks-sdk==0.171.0

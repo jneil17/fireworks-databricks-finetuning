@@ -1,0 +1,83 @@
+# Databricks App that runs the loop from a UI. Included from databricks.yml (`include: [resources/*.yml]`).
+# Paths in this file are relative to this file, so the app code is ../app.
+#
+#   databricks bundle deploy                       # uploads app/ and creates or updates the app
+#   databricks bundle run fireworks_ft_app         # (re)starts it and applies config.env below
+#
+# Each entry under `resources` grants the app's service principal one permission and exposes the resource
+# to app.yaml `valueFrom` under its `name`. No Fireworks key here: only the jobs read the Unity Catalog secret.
+
+resources:
+  apps:
+    fireworks_ft_app:
+      name: fireworks-ft-app
+      description: Fine-tune a Fireworks model on a Unity Catalog table, then serve it through Unity Gateway
+      source_code_path: ../app
+
+      resources:
+        - name: models-job
+          job:
+            id: ${resources.jobs.models.id}
+            permission: CAN_MANAGE_RUN
+        - name: preflight-job
+          job:
+            id: ${resources.jobs.preflight.id}
+            permission: CAN_MANAGE_RUN
+        - name: train-job
+          job:
+            id: ${resources.jobs.train.id}
+            permission: CAN_MANAGE_RUN
+        - name: serve-job
+          job:
+            id: ${resources.jobs.serve.id}
+            permission: CAN_MANAGE_RUN
+        - name: teardown-job
+          job:
+            id: ${resources.jobs.teardown.id}
+            permission: CAN_MANAGE_RUN
+        - name: gateway-job
+          job:
+            id: ${resources.jobs.gateway.id}
+            permission: CAN_MANAGE_RUN
+        - name: register-job
+          job:
+            id: ${resources.jobs.register.id}
+            permission: CAN_MANAGE_RUN
+        - name: champion-job
+          job:
+            id: ${resources.jobs.champion.id}
+            permission: CAN_MANAGE_RUN
+        - name: sql-warehouse
+          sql_warehouse:
+            id: ${var.warehouse_id}
+            permission: CAN_USE
+
+      # On-behalf-of-user (Public Preview): the forwarded user token is limited to these scopes plus the
+      # default identity scopes (iam.current-user:read, iam.access-control:read).
+      #   sql                    statement execution on the warehouse for table previews
+      #   catalog.*:read         list catalogs, schemas, tables and read a table's columns
+      #   ai-gateway             the chat box calls the Unity Gateway model service as the user
+      user_api_scopes:
+        - sql
+        - catalog.catalogs:read
+        - catalog.schemas:read
+        - catalog.tables:read
+        - ai-gateway
+
+      # The app's environment. When the app starts via `databricks bundle run fireworks_ft_app`, this config replaces
+      # app/app.yaml's env entirely (TESTED 2026-12-01: ids set only in app.yaml were dropped), so every variable is
+      # here: bundle variables as values, app resources by name with value_from.
+      config:
+        command: ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "$DATABRICKS_APP_PORT"]
+        env:
+          - {name: FT_SCHEMA, value: "${var.catalog}.${var.schema}"}
+          - {name: FW_ACCOUNT, value: "${var.fw_account}"}
+          - {name: MODELS_JOB_ID, value_from: models-job}
+          - {name: PREFLIGHT_JOB_ID, value_from: preflight-job}
+          - {name: TRAIN_JOB_ID, value_from: train-job}
+          - {name: SERVE_JOB_ID, value_from: serve-job}
+          - {name: TEARDOWN_JOB_ID, value_from: teardown-job}
+          - {name: GATEWAY_JOB_ID, value_from: gateway-job}
+          - {name: REGISTER_JOB_ID, value_from: register-job}
+          - {name: CHAMPION_JOB_ID, value_from: champion-job}
+          - {name: WAREHOUSE_ID, value_from: sql-warehouse}
