@@ -272,6 +272,10 @@ register the endpoint in Unity Catalog and chat (and, optionally, clean up a dep
 databricks bundle run fireworks_ft_app     # prints the app URL
 ```
 
+Optional: give the app a thumbnail in the Apps list. The bundle doesn't set one, so add it by hand once: open
+`fireworks-ft-app` under Compute > Apps, edit the app, drop [docs/app-thumbnail.png](docs/app-thumbnail.png) (640 x 360 PNG) on the
+thumbnail box and save.
+
 - **Who does what.** Browsing tables, previews, the estimate and the progress log run as you (on-behalf-of-user
   authorization), so your grants, row filters and masks apply. The first time you open the app it asks you to
   authorize it. The app's service principal only starts and reads the app's jobs (models, preflight, train, serve, teardown,

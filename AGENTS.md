@@ -93,6 +93,11 @@ databricks bundle run train          # ask first: about 50 minutes, bills traini
 python3 scripts/test_models.py --profile <profile> --models all-main   # free plan for several models; --confirm bills
 ```
 
+Optional app thumbnail: the bundle doesn't set one, so after the first deploy tell the user they can add
+[docs/app-thumbnail.png](docs/app-thumbnail.png) (640 x 360 PNG, 41 KB; source `docs/app-thumbnail.svg`) by hand:
+open `fireworks-ft-app` under Compute > Apps, edit the app, drop the file on the thumbnail box and save. It's cosmetic; skip it if
+they don't care.
+
 Serving bills GPU time. Get the user's explicit OK, with the cost, before each step after the plan:
 
 ```bash
